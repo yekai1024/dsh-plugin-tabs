@@ -1,0 +1,27 @@
+{
+  "name": "@local/dsh-plugin-tabs",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Plugin manager page with tab-style grouping: switch groups instantly via tabs instead of folder navigation. · 插件管理页标签式分组：用标签页直接切换分组，不再进文件夹跳转。",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  },
+  "files": ["index.js", "client.js", "cordis.patch.yml", "icon.svg", "README.md"],
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-plugin-manager"
+      ]
+    }
+  },
+  "engines": { "dsh": ">=0.2.2-rc.2" }
+}

@@ -1,0 +1,193 @@
+window.__ModuleLoader__.load({
+  id: '@local/dsh-plugin-tabs',
+  factory(require) {
+    const { createElement: h, useState, useEffect, useRef } = require('react')
+    const dragType = 'application/x-dsh-plugin-tabs-package'
+    const api = () => new URL('plugin-tabs/api/layout', document.baseURI)
+    const cssUrl = () => new URL('plugin-tabs/styles.css', document.baseURI)
+    async function layout(op) {
+      const res = await fetch(api(), op ? { method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify(op) } : {cache:'no-store'})
+      const result = await res.json()
+      if (!res.ok) throw Error(result.error || 'load')
+      return result
+    }
+    function Artwork({ pkg }) {
+      const src = pkg.meta?.icon, broken = useState(null)[0], setBroken = useState(null)[1]
+      return src && src !== broken
+        ? h('img', { src, alt:'', draggable:false, onError: () => setBroken(src) })
+        : h('span', { 'aria-hidden': true }, (pkg.title.replace(/^@[^/]+\//, '')[0] || '◇').toUpperCase())
+    }
+    function makePage(ctx, view, tr) {
+      return function TabsPage({ openPackage }) {
+        const libState = useState(null); const lib = libState[0]; const setLib = libState[1]
+        const pkgState = useState(null); const packages = pkgState[0]; const setPackages = pkgState[1]
+        const errState = useState(''); const error = errState[0]; const setErr = errState[1]
+        const tabState = useState(view.tab); const tab = tabState[0]; const setTab = tabState[1]
+        const queryState = useState(view.query); const query = queryState[0]; const setQuery = queryState[1]
+        const editState = useState(null); const edit = editState[0]; const setEdit = editState[1]
+        const nameState = useState(''); const name = nameState[0]; const setName = nameState[1]
+        const busyState = useState(false); const busy = busyState[0]; const setBusy = busyState[1]
+        const overState = useState(undefined); const over = overState[0]; const setOver = overState[1]
+        const reloadState = useState(0); const reload = reloadState[0]; const setReload = reloadState[1]
+        const pendingState = useState(null); const pendingPkg = pendingState[0]; const setPendingPkg = pendingState[1]
+        const sequence = useRef(0), lock = useRef(false), alive = useRef(false)
+        const reading = useRef(null), refreshPending = useRef(false)
+        async function read(keepSaveError) {
+          if (!alive.current) return
+          if (lock.current) { refreshPending.current = true; return }
+          const seq = ++sequence.current
+          reading.current = seq
+          try {
+            const results = await Promise.all([layout(), ctx.remote.pluginManager.listBundles()])
+            const data = results[0], response = results[1]
+            if (!response.ok) throw Error('load')
+            if (seq !== sequence.current || !alive.current || lock.current) return
+            const cards = response.value.filter(p => p.installed).map(p => ({ ...p, title: (p.meta?.title && ctx.locale.resolveText(p.meta.title)) || p.name }))
+            setPackages(cards.sort((a, b) => a.title.localeCompare(b.title)))
+            setLib(data)
+            if (!keepSaveError) setErr('')
+          } catch {
+            if (seq === sequence.current && alive.current) setErr(current => keepSaveError && current ? current : 'load')
+          } finally { if (reading.current === seq) reading.current = null }
+        }
+        useEffect(() => {
+          const refreshList = () => { void read() }
+          alive.current = true
+          refreshList()
+          const off = ctx.remote.$on('plugin-manager/changed', refreshList)
+          const reset = ctx.on('connection/reset', refreshList)
+          window.addEventListener('focus', refreshList)
+          return () => { alive.current = false; sequence.current++; off(); reset(); window.removeEventListener('focus', refreshList) }
+        }, [reload])
+        const term = query.trim().toLowerCase()
+        // Virtual tabs: ALL (default) -> Ungrouped -> Disabled -> user groups. Fixed order; virtual tabs accept drops but reassign membership only.
+        const ALL_TAB = '__all__', ROOT_TAB = null, DISABLED_TAB = '__disabled__'
+        function switchTab(id) { setTab(id); view.tab = id; setQuery(''); view.query = ''; setEdit(null) }
+        async function change(op) {
+          if (lock.current) return
+          refreshPending.current = refreshPending.current || reading.current !== null
+          lock.current = true; setBusy(true); sequence.current++; setErr('')
+          try {
+            const data = await layout(op)
+            if (!alive.current) return
+            setLib(data); setEdit(null)
+            if (op.type === 'remove' && tab === op.id) switchTab(null)
+          } catch (e) {
+            if (alive.current) setErr(e.message === 'duplicate' ? 'duplicate' : e.message === 'missing' ? 'missing' : 'save')
+          } finally {
+            lock.current = false
+            const pending = refreshPending.current
+            refreshPending.current = false
+            if (alive.current) {
+              setBusy(false)
+              if (pending) void read(true)
+            }
+          }
+        }
+        function dropProps(id) {
+          return {
+            'data-over': over === id ? 'yes' : undefined,
+            onDragOver(e) { if (e.dataTransfer.types.includes(dragType)) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setOver(id) } },
+            onDragLeave(e) { if (!e.currentTarget.contains(e.relatedTarget)) setOver(undefined) },
+            onDrop(e) { e.preventDefault(); setOver(undefined); const pkg = e.dataTransfer.getData(dragType); if (packages && packages.some(p => p.name === pkg)) change({ type:'move', pkg, id }) }
+          }
+        }
+        function editing(type, g) { setErr(''); setName(g ? g.name : ''); setEdit({ type, id: g ? g.id : undefined }) }
+        const groupOf = p => lib.groups.find(g => g.id === lib.members[p.name])
+        const belongs = (p, id) => (groupOf(p) ? groupOf(p).id : null) === id
+        // Toggle semantics mirror the official UI: read-only or errored-unavailable bundles cannot switch.
+        function canToggle(p) { return !p.readOnlyReason && !(p.error && p.availability !== 'missing') && !(p.error && p.error.code === 'unsupported-platform') }
+        function card(p) {
+          const group = groupOf(p)
+          const disabled = !(p.enabled && !p.error && p.availability !== 'missing')
+          const status = disabled ? (p.error || p.availability === 'missing' ? tr('异常', 'Needs attention') : tr('已停用', 'Disabled')) : tr('已启用', 'Enabled')
+          const toggleable = canToggle(p)
+          const toggling = pendingPkg === p.name
+          return h('article', { key: p.name, className:'pt-card', draggable: !busy && !toggling, 'data-pkg': p.name, 'data-disabled': disabled ? 'yes' : undefined,
+            onDragStart(e) { e.dataTransfer.setData(dragType, p.name); e.dataTransfer.effectAllowed = 'move' },
+            onDragEnd() { setOver(undefined) } },
+            h('div', { className:'pt-cardbody', onClick: () => openPackage(p.name), title: p.name },
+              h('span', { className:'pt-icon' }, h(Artwork, { pkg: p })),
+              h('span', { className:'pt-copy' },
+                h('strong', null, p.title),
+                h('small', null, p.name))),
+            h('span', { className:'pt-status', title: status },
+              h('i', { 'data-ok': !disabled ? 'yes' : undefined, 'data-busy': toggling ? 'yes' : undefined }), status),
+            toggleable ? h('button', { type:'button', className:'pt-toggle', role:'switch', 'aria-checked': !disabled, 'aria-busy': toggling ? 'true' : undefined, 'aria-label': (disabled ? tr('启用','Enable') : tr('停用','Disable')) + ' · ' + p.title,
+              'data-on': !disabled ? 'yes' : undefined, disabled: busy || toggling,
+              title: disabled ? tr('启用','Enable') : tr('停用','Disable'),
+              onClick(e) {
+                e.stopPropagation()
+                const target = disabled // switch to the opposite of the displayed state: enabled card -> disable, disabled card -> enable
+                setPendingPkg(p.name)
+                void Promise.resolve(ctx.remote.pluginManager.setBundleEnabled(p.name, target)).then(result => {
+                  if (result && result.ok && (result.value.application === 'applied' || result.value.application === 'restart-required')) {
+                    setReload(v => v + 1)
+                  } else {
+                    setErr('toggle')
+                  }
+                }).catch(() => setErr('toggle')).finally(() => setPendingPkg(null))
+              } }) : null)
+        }
+        // Tab bar: one tab per group plus Ungrouped. Click switches instantly; drop onto a tab reassigns; double-click renames.
+        function tabButton(id, label, count) {
+          const virtual = id === ALL_TAB || id === DISABLED_TAB
+          return h('button', { key: id || 'root', type:'button', className:'pt-tab', role:'tab',
+            'aria-selected': tab === id, 'data-active': tab === id ? 'yes' : undefined,
+            ...(virtual ? {} : dropProps(id)),
+            onClick() { switchTab(id) },
+            disabled: busy && !edit,
+            onDoubleClick() { if (id && !virtual) { const g = lib.groups.find(x => x.id === id); if (g) editing('rename', g) } } },
+            h('span', { className:'pt-tablabel' }, label),
+            h('span', { className:'pt-tabcount' }, count))
+        }
+        const visible = lib && packages ? packages.filter(p => term ? (p.title + ' ' + p.name).toLowerCase().includes(term)
+          : tab === ALL_TAB ? true
+          : tab === DISABLED_TAB ? !(p.enabled && !p.error && p.availability !== 'missing')
+          : belongs(p, tab)) : []
+        const root = tr('未分组','Ungrouped'), disabledTab = tr('已停用','Disabled'), allTab = tr('全部','All')
+        const countIn = id => packages ? packages.filter(p => id === ALL_TAB ? true : id === DISABLED_TAB ? !(p.enabled && !p.error && p.availability !== 'missing') : belongs(p, id)).length : 0
+        const activeName = tab === ALL_TAB ? allTab : tab === DISABLED_TAB ? disabledTab : (lib && lib.groups.find(g => g.id === tab) ? lib.groups.find(g => g.id === tab).name : root)
+        return h('section', { className:'pt-page' },
+          h('header', { className:'pt-header' },
+            h('input', { type:'search', className:'pt-search', placeholder: tr('搜索插件…','Search plugins…'), value: query,
+              onChange(e) { setQuery(e.target.value); view.query = e.target.value } }),
+            h('button', { type:'button', className:'pt-new', onClick: () => editing('create'), disabled: busy || !lib }, tr('新建分组','New group'))),
+          edit ? h('form', { className:'pt-form', onSubmit(e) { e.preventDefault(); change({ ...edit, name }) } },
+            edit.type === 'remove'
+              ? h('span', null, tr('删除此分组？其中的插件会移回未分组。','Remove this group? Its plugins return to Ungrouped.'))
+              : h('input', { autoFocus: true, required: true, maxLength: 64, value: name, 'aria-label': tr('分组名称','Group name'), placeholder: tr('分组名称','Group name'), onChange(e) { setName(e.target.value) } }),
+            h('button', { type:'submit', disabled: busy || (edit.type !== 'remove' && !name.trim()) }, edit.type === 'remove' ? tr('删除','Remove') : tr('保存','Save')),
+            h('button', { type:'button', onClick: () => setEdit(null) }, tr('取消','Cancel'))) : null,
+          error ? h('div', { role:'alert', className:'pt-alert' },
+            ({ load: tr('无法读取插件或分组。','Could not load plugins or groups.'), duplicate: tr('已有同名分组。','Group name already exists.'), missing: tr('分组已变更，请刷新。','Group changed. Refresh to continue.'), save: tr('未保存，请重试。','Could not save. Please retry.'), toggle: tr('切换未生效：该插件可能受管理保护，请到插件详情页操作。','Toggle did not apply: this plugin may be managed/protected. Use its detail page instead.') })[error],
+            h('button', { type:'button', onClick: () => setReload(reload + 1) }, tr('刷新','Refresh'))) : null,
+          tab === DISABLED_TAB && !term ? h('p', { className:'pt-hint' }, tr('这里是全部已停用或异常的插件；拖动不会改变停用状态，只会调整其分组归属。','All disabled or errored plugins live here; dropping only changes group membership, never enable state.')) : null,
+          !lib || !packages
+            ? (!error ? h('p', { className:'pt-loading' }, tr('正在读取…','Loading…')) : null)
+            : h('div', { className:'pt-body' },
+              !term ? h('div', { className:'pt-tabbar', role:'tablist' },
+                tabButton(ALL_TAB, allTab, countIn(ALL_TAB)),
+                tabButton(ROOT_TAB, root, countIn(ROOT_TAB)),
+                tabButton(DISABLED_TAB, disabledTab, countIn(DISABLED_TAB)),
+                lib.groups.map(g => tabButton(g.id, g.name, countIn(g.id)))) : null,
+              h('h3', { className:'pt-heading' }, term ? tr('搜索结果','Search results') + ' · ' + visible.length : activeName + ' · ' + visible.length),
+              h('div', { className:'pt-grid', ...(!term ? dropProps(tab) : {}) },
+                visible.map(card),
+                !visible.length ? h('p', { className:'pt-empty' }, term ? tr('没有匹配的插件。','No matching plugins.') : tr('这里还没有插件。把插件卡片拖到上方标签页即可归类。','No plugins here yet. Drag plugin cards onto a tab above to group them.')) : null)))
+      }
+    }
+    return { inject:['slots','locale','remote','remote.pluginManager'], apply(ctx) {
+      const tr = (zh, en) => ctx.locale.getSnapshot().active.toLowerCase().startsWith('zh') ? zh : en
+      const view = { tab: '__all__', query: '' }
+      ctx.slots.inject('plugins.tab', () => ctx.slots.register({ name:'plugins.tab', id:'local-plugin-tabs', order: 101, label: () => tr('插件管理','Plugin Manager') }, makePage(ctx, view, tr)))
+      ctx.effect(() => {
+        const link = document.createElement('link')
+        link.rel = 'stylesheet'
+        link.dataset.plugin = '@local/dsh-plugin-tabs'
+        link.href = cssUrl().href
+        document.head.appendChild(link)
+      })
+    } }
+  }
+})
