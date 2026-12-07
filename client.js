@@ -80,7 +80,7 @@ window.__ModuleLoader__.load({
             refreshPending.current = false
             if (alive.current) {
               setBusy(false)
-              if (pending) void read(true)
+              void read(true)
             }
           }
         }
@@ -113,6 +113,7 @@ window.__ModuleLoader__.load({
                 h('small', null, p.name))),
             h('span', { className:'pt-status', title: status },
               h('i', { 'data-ok': !disabled ? 'yes' : undefined, 'data-busy': toggling ? 'yes' : undefined }), status),
+            h('span', { className:'pt-group', 'data-plain': group ? undefined : 'yes', title: tr('当前分组','Current group') }, group ? group.name : tr('未分组','Ungrouped')),
             toggleable ? h('button', { type:'button', className:'pt-toggle', role:'switch', 'aria-checked': !disabled, 'aria-busy': toggling ? 'true' : undefined, 'aria-label': (disabled ? tr('启用','Enable') : tr('停用','Disable')) + ' · ' + p.title,
               'data-on': !disabled ? 'yes' : undefined, disabled: busy || toggling,
               title: disabled ? tr('启用','Enable') : tr('停用','Disable'),
@@ -127,8 +128,14 @@ window.__ModuleLoader__.load({
                     setErr('toggle')
                   }
                 }).catch(() => setErr('toggle')).finally(() => setPendingPkg(null))
-              } }) : null)
-        }
+              } }) : null,
+            h('footer', { className:'pt-cardfoot' },
+              h('select', { 'aria-label': tr('移动到','Move') + ' · ' + p.title, value:'', disabled: busy || toggling,
+                onChange(e) { const id = e.target.value === '-root' ? null : e.target.value; if (id !== '') change({ type:'move', pkg: p.name, id }) } },
+                h('option', { value:'', disabled: true }, tr('移动到…','Move to…')),
+                group ? h('option', { value:'-root' }, tr('未分组','Ungrouped')) : null,
+                lib.groups.filter(g => !group || g !== group).map(g => h('option', { key: g.id, value: g.id }, g.name)))))
+          }
         // Tab bar: one tab per group plus Ungrouped. Click switches instantly; drop onto a tab reassigns; double-click renames.
         function tabButton(id, label, count) {
           const virtual = id === ALL_TAB || id === DISABLED_TAB
@@ -160,7 +167,7 @@ window.__ModuleLoader__.load({
             h('button', { type:'submit', disabled: busy || (edit.type !== 'remove' && !name.trim()) }, edit.type === 'remove' ? tr('删除','Remove') : tr('保存','Save')),
             h('button', { type:'button', onClick: () => setEdit(null) }, tr('取消','Cancel'))) : null,
           error ? h('div', { role:'alert', className:'pt-alert' },
-            ({ load: tr('无法读取插件或分组。','Could not load plugins or groups.'), duplicate: tr('已有同名分组。','Group name already exists.'), missing: tr('分组已变更，请刷新。','Group changed. Refresh to continue.'), save: tr('未保存，请重试。','Could not save. Please retry.'), toggle: tr('切换未生效：该插件可能受管理保护，请到插件详情页操作。','Toggle did not apply: this plugin may be managed/protected. Use its detail page instead.') })[error],
+            ({ load: tr('无法读取插件或分组。','Could not load plugins or groups.'), duplicate: tr('已有同名分组。','Group name already exists.'), missing: tr('分组已变更，请刷新。','Group changed. Refresh to continue.'), save: tr('未保存，请重试。','Could not save. Please retry.'), toggle: tr('切换未生效：该插件可能受管理保护，请到插件详情页操作。','Toggle did not apply: this plugin may be managed/protected. Use its detail page instead.'), invalid: tr('操作被拒绝：参数无效或会话过期，请刷新页面重试。','Operation rejected: invalid parameter or expired session. Refresh the page and retry.'), limit: tr('数量已达上限。','Limit reached.'), name: tr('名称无效。','Invalid name.'), order: tr('顺序无效。','Invalid order.') })[error],
             h('button', { type:'button', onClick: () => setReload(reload + 1) }, tr('刷新','Refresh'))) : null,
           tab === DISABLED_TAB && !term ? h('p', { className:'pt-hint' }, tr('这里是全部已停用或异常的插件；拖动不会改变停用状态，只会调整其分组归属。','All disabled or errored plugins live here; dropping only changes group membership, never enable state.')) : null,
           !lib || !packages

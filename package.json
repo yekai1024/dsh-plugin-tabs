@@ -3,14 +3,24 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Plugin manager page with tab-style grouping: switch groups instantly via tabs instead of folder navigation. · 插件管理页标签式分组：用标签页直接切换分组，不再进文件夹跳转。",
+  "description": "Adds custom tabbed groups to the plugin manager: drag to regroup, toggle on and off, search across all.",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json",
     "./cordis.patch.yml": "./cordis.patch.yml"
   },
-  "files": ["index.js", "client.js", "cordis.patch.yml", "icon.svg", "README.md"],
+  "files": [
+    "index.js",
+    "client.js",
+    "styles.server.js",
+    "styles.css",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md"
+  ],
   "dsh": {
     "bundle": { "patch": "./cordis.patch.yml" },
     "client": {
