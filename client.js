@@ -93,6 +93,7 @@ window.__ModuleLoader__.load({
           }
         }
         function editing(type, g) { setErr(''); setName(g ? g.name : ''); setEdit({ type, id: g ? g.id : undefined }) }
+        function removing(g) { setErr(''); setName(g.name); setEdit({ type: 'remove', id: g.id }) }
         const groupOf = p => lib.groups.find(g => g.id === lib.members[p.name])
         const belongs = (p, id) => (groupOf(p) ? groupOf(p).id : null) === id
         // Toggle semantics mirror the official UI: read-only or errored-unavailable bundles cannot switch.
@@ -113,7 +114,6 @@ window.__ModuleLoader__.load({
                 h('small', null, p.name))),
             h('span', { className:'pt-status', title: status },
               h('i', { 'data-ok': !disabled ? 'yes' : undefined, 'data-busy': toggling ? 'yes' : undefined }), status),
-            h('span', { className:'pt-group', 'data-plain': group ? undefined : 'yes', title: tr('当前分组','Current group') }, group ? group.name : tr('未分组','Ungrouped')),
             toggleable ? h('button', { type:'button', className:'pt-toggle', role:'switch', 'aria-checked': !disabled, 'aria-busy': toggling ? 'true' : undefined, 'aria-label': (disabled ? tr('启用','Enable') : tr('停用','Disable')) + ' · ' + p.title,
               'data-on': !disabled ? 'yes' : undefined, disabled: busy || toggling,
               title: disabled ? tr('启用','Enable') : tr('停用','Disable'),
@@ -130,11 +130,10 @@ window.__ModuleLoader__.load({
                 }).catch(() => setErr('toggle')).finally(() => setPendingPkg(null))
               } }) : null,
             h('footer', { className:'pt-cardfoot' },
-              h('select', { 'aria-label': tr('移动到','Move') + ' · ' + p.title, value:'', disabled: busy || toggling,
-                onChange(e) { const id = e.target.value === '-root' ? null : e.target.value; if (id !== '') change({ type:'move', pkg: p.name, id }) } },
-                h('option', { value:'', disabled: true }, tr('移动到…','Move to…')),
-                group ? h('option', { value:'-root' }, tr('未分组','Ungrouped')) : null,
-                lib.groups.filter(g => !group || g !== group).map(g => h('option', { key: g.id, value: g.id }, g.name)))))
+              h('select', { 'aria-label': tr('移动到','Move') + ' · ' + p.title, value: group ? group.id : '-root', disabled: busy || toggling,
+                onChange(e) { const next = e.target.value === '-root' ? null : e.target.value; if (next !== (group ? group.id : null)) change({ type:'move', pkg: p.name, id: next }) } },
+                h('option', { value:'-root' }, tr('未分组','Ungrouped')),
+                lib.groups.map(g => h('option', { key: g.id, value: g.id }, g.name)))))
           }
         // Tab bar: one tab per group plus Ungrouped. Click switches instantly; drop onto a tab reassigns; double-click renames.
         function tabButton(id, label, count) {
@@ -155,14 +154,18 @@ window.__ModuleLoader__.load({
         const root = tr('未分组','Ungrouped'), disabledTab = tr('已停用','Disabled'), allTab = tr('全部','All')
         const countIn = id => packages ? packages.filter(p => id === ALL_TAB ? true : id === DISABLED_TAB ? !(p.enabled && !p.error && p.availability !== 'missing') : belongs(p, id)).length : 0
         const activeName = tab === ALL_TAB ? allTab : tab === DISABLED_TAB ? disabledTab : (lib && lib.groups.find(g => g.id === tab) ? lib.groups.find(g => g.id === tab).name : root)
+        const activeGroup = lib && tab && lib.groups.find(g => g.id === tab)
         return h('section', { className:'pt-page' },
           h('header', { className:'pt-header' },
             h('input', { type:'search', className:'pt-search', placeholder: tr('搜索插件…','Search plugins…'), value: query,
               onChange(e) { setQuery(e.target.value); view.query = e.target.value } }),
+            activeGroup && !term ? h('span', { className:'pt-groupactions' },
+              h('button', { type:'button', className:'pt-action', onClick: () => editing('rename', activeGroup), disabled: busy }, tr('重命名分组','Rename group')),
+              h('button', { type:'button', className:'pt-action', 'data-danger':'yes', onClick: () => removing(activeGroup), disabled: busy }, tr('删除分组','Delete group'))) : null,
             h('button', { type:'button', className:'pt-new', onClick: () => editing('create'), disabled: busy || !lib }, tr('新建分组','New group'))),
-          edit ? h('form', { className:'pt-form', onSubmit(e) { e.preventDefault(); change({ ...edit, name }) } },
+          edit ? h('form', { className:'pt-form', onSubmit(e) { e.preventDefault(); change(edit.type === 'remove' ? edit : { ...edit, name }) } },
             edit.type === 'remove'
-              ? h('span', null, tr('删除此分组？其中的插件会移回未分组。','Remove this group? Its plugins return to Ungrouped.'))
+              ? h('span', null, tr('删除此分组？其中的插件会移回未分组。','Remove this group? Its plugins return to Ungrouped.'), ' · ', name)
               : h('input', { autoFocus: true, required: true, maxLength: 64, value: name, 'aria-label': tr('分组名称','Group name'), placeholder: tr('分组名称','Group name'), onChange(e) { setName(e.target.value) } }),
             h('button', { type:'submit', disabled: busy || (edit.type !== 'remove' && !name.trim()) }, edit.type === 'remove' ? tr('删除','Remove') : tr('保存','Save')),
             h('button', { type:'button', onClick: () => setEdit(null) }, tr('取消','Cancel'))) : null,

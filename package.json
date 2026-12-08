@@ -3,10 +3,11 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Adds custom tabbed groups to the plugin manager: drag to regroup, toggle on and off, search across all.",
+  "description": "Organize DeepSeek Harness plugins into custom tabs. Drag plugins between groups, search across all groups, and enable or disable plugins from their cards.",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
+    "./icon": "./icon.svg",
     "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json",
     "./cordis.patch.yml": "./cordis.patch.yml"
