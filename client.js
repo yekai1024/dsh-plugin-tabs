@@ -1,5 +1,5 @@
 window.__ModuleLoader__.load({
-  id: '@local/dsh-plugin-tabs',
+  id: 'dsh-plugin-tabs',
   factory(require) {
     const { createElement: h, useState, useEffect, useRef } = require('react')
     const dragType = 'application/x-dsh-plugin-tabs-package'
@@ -190,11 +190,11 @@ window.__ModuleLoader__.load({
     return { inject:['slots','locale','remote','remote.pluginManager'], apply(ctx) {
       const tr = (zh, en) => ctx.locale.getSnapshot().active.toLowerCase().startsWith('zh') ? zh : en
       const view = { tab: '__all__', query: '' }
-      ctx.slots.inject('plugins.tab', () => ctx.slots.register({ name:'plugins.tab', id:'local-plugin-tabs', order: 101, label: () => tr('插件管理','Plugin Manager') }, makePage(ctx, view, tr)))
+      ctx.slots.inject('plugins.tab', () => ctx.slots.register({ name:'plugins.tab', id:'dsh-plugin-tabs', order: 101, label: () => tr('插件管理','Plugin Manager') }, makePage(ctx, view, tr)))
       ctx.effect(() => {
         const link = document.createElement('link')
         link.rel = 'stylesheet'
-        link.dataset.plugin = '@local/dsh-plugin-tabs'
+        link.dataset.plugin = 'dsh-plugin-tabs'
         link.href = cssUrl().href
         document.head.appendChild(link)
       })

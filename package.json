@@ -1,9 +1,12 @@
 {
-  "name": "@local/dsh-plugin-tabs",
+  "name": "dsh-plugin-tabs",
   "version": "1.0.0",
-  "private": true,
   "type": "module",
   "description": "Organize DeepSeek Harness plugins into custom tabs. Drag plugins between groups, search across all groups, and enable or disable plugins from their cards.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yekai1024/dsh-plugin-tabs.git"
+  },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
