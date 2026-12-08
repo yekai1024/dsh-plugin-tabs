@@ -2,6 +2,8 @@
 
 给 DeepSeek Harness 的插件管理页加上分组标签。把常用插件按用途归在一起，点一下标签就能切换；记不清放在哪一组，也可以按名称或包名搜索。归类、查看状态和启停插件，都能在同一页完成。
 
+![插件分组管理界面：分组标签、搜索框和插件卡片](./asssets/plugin-tab-manager.png)
+
 ## 功能
 
 - **自定义分组**：新建、重命名或删除分组。删除分组不会卸载插件，组内插件会回到「未分组」。
@@ -18,8 +20,6 @@
 dsh plugin --profile desktop add github:yekai1024/dsh-plugin-tabs
 ```
 
-安装后重启 DeepSeek Harness。插件声明要求 DeepSeek Harness `0.2.2-rc.2` 或更新版本。
-
 ## 使用
 
 1. 打开 DeepSeek Harness 的插件管理页，切换到标签栏末尾的「插件管理」。页面默认显示「全部」。
@@ -31,3 +31,6 @@ dsh plugin --profile desktop add github:yekai1024/dsh-plugin-tabs
 
 - 「全部」和「已停用」是查看入口，不能作为拖放目标。可从这两页把卡片拖到自定义分组或「未分组」标签。
 - 「已停用」也会列出运行异常的插件。拖拽只改变分组，不会启用或停用插件。
+
+安装后重启 DeepSeek Harness。
+要求 DeepSeek Harness `0.2.2-rc.2` 或更新版本。
