@@ -42,6 +42,10 @@
 .pt-copy{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1}
 .pt-copy strong{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pt-copy small{color:var(--dsw-alias-label-secondary,#888891);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pt-config{flex:none;width:24px;height:24px;border:1px solid transparent;border-radius:7px;background:transparent;color:var(--dsw-alias-label-secondary,#888891);display:grid;place-items:center;cursor:pointer;padding:0}
+.pt-config svg{width:14px;height:14px}
+.pt-config:hover{color:var(--dsw-alias-brand-primary,#8181d9);background:var(--dsw-alias-interactive-bg-hover,#83839720);border-color:var(--dsw-alias-border-l2,#81818a38)}
+.pt-config:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#8181d9);outline-offset:2px}
 .pt-card[data-disabled=yes]{opacity:.62}
 .pt-card[data-disabled=yes]:hover{opacity:1}
 .pt-status{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--dsw-alias-label-secondary,#888891);flex:none}

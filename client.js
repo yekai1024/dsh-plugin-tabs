@@ -30,6 +30,7 @@ window.__ModuleLoader__.load({
         const overState = useState(undefined); const over = overState[0]; const setOver = overState[1]
         const reloadState = useState(0); const reload = reloadState[0]; const setReload = reloadState[1]
         const pendingState = useState(null); const pendingPkg = pendingState[0]; const setPendingPkg = pendingState[1]
+        const configState = useState(() => new Set()); const configured = configState[0]; const setConfigured = configState[1]
         const sequence = useRef(0), lock = useRef(false), alive = useRef(false)
         const reading = useRef(null), refreshPending = useRef(false)
         async function read(keepSaveError) {
@@ -59,6 +60,15 @@ window.__ModuleLoader__.load({
           window.addEventListener('focus', refreshList)
           return () => { alive.current = false; sequence.current++; off(); reset(); window.removeEventListener('focus', refreshList) }
         }, [reload])
+        // Mirror the official config ledger: bundle-level configuration is keyed by package name.
+        useEffect(() => {
+          const sync = () => {
+            const keys = ctx.slots.entries('plugins.bundle.config').map(e => e.options.key).filter(Boolean)
+            setConfigured(new Set(keys))
+          }
+          sync()
+          return ctx.slots.subscribe('plugins.bundle.config', sync)
+        }, [])
         const term = query.trim().toLowerCase()
         // Virtual tabs: ALL (default) -> Ungrouped -> Disabled -> user groups. Fixed order; virtual tabs accept drops but reassign membership only.
         const ALL_TAB = '__all__', ROOT_TAB = null, DISABLED_TAB = '__disabled__'
@@ -98,6 +108,33 @@ window.__ModuleLoader__.load({
         const belongs = (p, id) => (groupOf(p) ? groupOf(p).id : null) === id
         // Toggle semantics mirror the official UI: read-only or errored-unavailable bundles cannot switch.
         function canToggle(p) { return !p.readOnlyReason && !(p.error && p.availability !== 'missing') && !(p.error && p.error.code === 'unsupported-platform') }
+        // Open the bundle's detail page and keep its config section in view. The owner renders an
+        // async detail document ABOVE the config and fills the form async too; both push the config
+        // down after an early scroll. scrollIntoView is idempotent, so re-align on a short interval
+        // until the detail has settled; any async content inserted above gets corrected next tick.
+        // A real user scroll (wheel/touch/keys) takes over immediately and stops the re-aligning.
+        function openConfig(name) {
+          openPackage(name)
+          const deadline = Date.now() + 8000
+          let stopped = false
+          const cleanup = () => {
+            window.removeEventListener('wheel', stop)
+            window.removeEventListener('touchstart', stop)
+            window.removeEventListener('keydown', stop)
+          }
+          const stop = () => { stopped = true; cleanup() }
+          window.addEventListener('wheel', stop, { passive:true })
+          window.addEventListener('touchstart', stop, { passive:true })
+          window.addEventListener('keydown', stop)
+          const align = () => {
+            if (stopped) return
+            const target = document.querySelector('[data-plugin-config]')
+            if (target && typeof target.scrollIntoView === 'function') target.scrollIntoView({ block:'start', behavior:'auto' })
+            if (Date.now() < deadline) setTimeout(align, 100)
+            else cleanup()
+          }
+          setTimeout(align, 0)
+        }
         function card(p) {
           const group = groupOf(p)
           const disabled = !(p.enabled && !p.error && p.availability !== 'missing')
@@ -111,7 +148,14 @@ window.__ModuleLoader__.load({
               h('span', { className:'pt-icon' }, h(Artwork, { pkg: p })),
               h('span', { className:'pt-copy' },
                 h('strong', null, p.title),
-                h('small', null, p.name))),
+                h('small', null, p.name)),
+              configured.has(p.name) && !disabled ? h('button', { type:'button', className:'pt-config',
+                'aria-label': tr('配置', 'Configure') + ' · ' + p.title,
+                title: tr('配置', 'Configure'),
+                onClick(e) { e.stopPropagation(); openConfig(p.name) } },
+                h('svg', { viewBox:'0 0 24 24', width:'14', height:'14', fill:'none', stroke:'currentColor', 'stroke-width':'2', 'stroke-linecap':'round', 'stroke-linejoin':'round', 'aria-hidden':true },
+                  h('circle', { cx:'12', cy:'12', r:'3' }),
+                  h('path', { d:'M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68 1.65 1.65 0 0 0 10 3.17V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.32 9c.14.36.43.64.79.79H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z' }))) : null),
             h('span', { className:'pt-status', title: status },
               h('i', { 'data-ok': !disabled ? 'yes' : undefined, 'data-busy': toggling ? 'yes' : undefined }), status),
             toggleable ? h('button', { type:'button', className:'pt-toggle', role:'switch', 'aria-checked': !disabled, 'aria-busy': toggling ? 'true' : undefined, 'aria-label': (disabled ? tr('启用','Enable') : tr('停用','Disable')) + ' · ' + p.title,
