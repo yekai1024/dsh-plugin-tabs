@@ -31,6 +31,7 @@ window.__ModuleLoader__.load({
         const reloadState = useState(0); const reload = reloadState[0]; const setReload = reloadState[1]
         const pendingState = useState(null); const pendingPkg = pendingState[0]; const setPendingPkg = pendingState[1]
         const configState = useState(() => new Set()); const configured = configState[0]; const setConfigured = configState[1]
+        const sectionState = useState(() => new Set()); const sectionIds = sectionState[0]; const setSectionIds = sectionState[1]
         const sequence = useRef(0), lock = useRef(false), alive = useRef(false)
         const reading = useRef(null), refreshPending = useRef(false)
         async function read(keepSaveError) {
@@ -63,11 +64,25 @@ window.__ModuleLoader__.load({
         // Mirror the official config ledger: bundle-level configuration is keyed by package name.
         useEffect(() => {
           const sync = () => {
-            const keys = ctx.slots.entries('plugins.bundle.config').map(e => e.options.key).filter(Boolean)
-            setConfigured(new Set(keys))
+            try {
+              const keys = ctx.slots.entries('plugins.bundle.config').map(e => e.options.key).filter(Boolean)
+              setConfigured(new Set(keys))
+            } catch { setConfigured(new Set()) }
           }
           sync()
-          return ctx.slots.subscribe('plugins.bundle.config', sync)
+          try { return ctx.slots.subscribe('plugins.bundle.config', sync) } catch { return undefined }
+        }, [])
+        // Connect-style plugins register a page in the system Settings via `settings.section`,
+        // keyed by their package name. Collect those ids so their cards can open Settings directly.
+        useEffect(() => {
+          const sync = () => {
+            try {
+              const ids = ctx.slots.entries('settings.section').map(e => e.options.id).filter(Boolean)
+              setSectionIds(new Set(ids))
+            } catch { setSectionIds(new Set()) }
+          }
+          sync()
+          try { return ctx.slots.subscribe('settings.section', sync) } catch { return undefined }
         }, [])
         const term = query.trim().toLowerCase()
         // Virtual tabs: ALL (default) -> Ungrouped -> Disabled -> user groups. Fixed order; virtual tabs accept drops but reassign membership only.
@@ -135,6 +150,26 @@ window.__ModuleLoader__.load({
           }
           setTimeout(align, 0)
         }
+        // Connect-style plugins own a page in the system Settings (`settings.section`, keyed by
+        // package name). The settings shell publishes its state as a store seat on `sidebar.settings`;
+        // `openSection(id)` opens the dialog straight on that page in one call. Fall back to clicking
+        // the sidebar settings trigger if an older shell has no store seat / no openSection action.
+        function openSection(id) {
+          let seat
+          try { seat = ctx.slots.entries('sidebar.settings')[0]?.store } catch {}
+          let instance
+          try { instance = seat && typeof seat.create === 'function' ? seat.create() : null } catch {}
+          const openSectionAction = instance?.actions?.openSection
+          if (typeof openSectionAction === 'function') {
+            try { openSectionAction(id); return } catch {}
+          }
+          const openAction = instance?.actions?.open
+          if (typeof openAction === 'function') {
+            try { openAction(); return } catch {}
+          }
+          const trigger = document.querySelector('button[aria-haspopup="dialog"][aria-expanded]')
+          if (trigger && typeof trigger.click === 'function') trigger.click()
+        }
         function card(p) {
           const group = groupOf(p)
           const disabled = !(p.enabled && !p.error && p.availability !== 'missing')
@@ -149,10 +184,10 @@ window.__ModuleLoader__.load({
               h('span', { className:'pt-copy' },
                 h('strong', null, p.title),
                 h('small', null, p.name)),
-              configured.has(p.name) && !disabled ? h('button', { type:'button', className:'pt-config',
+              (configured.has(p.name) || sectionIds.has(p.name)) && !disabled ? h('button', { type:'button', className:'pt-config',
                 'aria-label': tr('配置', 'Configure') + ' · ' + p.title,
                 title: tr('配置', 'Configure'),
-                onClick(e) { e.stopPropagation(); openConfig(p.name) } },
+                onClick(e) { e.stopPropagation(); sectionIds.has(p.name) ? openSection(p.name) : openConfig(p.name) } },
                 h('svg', { viewBox:'0 0 24 24', width:'14', height:'14', fill:'none', stroke:'currentColor', 'stroke-width':'2', 'stroke-linecap':'round', 'stroke-linejoin':'round', 'aria-hidden':true },
                   h('circle', { cx:'12', cy:'12', r:'3' }),
                   h('path', { d:'M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68 1.65 1.65 0 0 0 10 3.17V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.32 9c.14.36.43.64.79.79H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z' }))) : null),
