@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Plugin Group Manager",
-    "description": "Organize DeepSeek Harness plugins into custom tabs. Drag plugins between groups, search across all groups, and enable or disable plugins from their cards."
+    "description": "Group and quickly configure DeepSeek Harness plugins. Sort by purpose, switch groups with tabs, search by name or package, check status, enable or disable plugins, and jump to a plugin's settings from its card."
   }
 }
