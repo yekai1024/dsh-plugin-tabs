@@ -11,6 +11,25 @@ window.__ModuleLoader__.load({
       if (!res.ok) throw Error(result.error || 'load')
       return result
     }
+    // `settings.section` ids are inconsistent across plugins: some use the full package name,
+    // others a short id (qwenwork, streamfold, user-agent-settings, ...). The slot carries no
+    // package metadata, so derive candidate ids from the package name and match them against
+    // the ids actually registered in `settings.section`. Longest candidate wins (most specific).
+    const SECTION_PREFIXES = ['dsh-', 'asuta-']
+    const SECTION_SUFFIXES = ['-connect', '-plugin', '-settings', '-bundle']
+    function sectionCandidates(name) {
+      const forms = new Set([name, name.replace(/^@[^/]+\//, '')])
+      let changed = true
+      while (changed) {
+        changed = false
+        for (const f of [...forms]) {
+          for (const p of SECTION_PREFIXES) if (f.startsWith(p) && f.length > p.length && !forms.has(f.slice(p.length))) { forms.add(f.slice(p.length)); changed = true }
+          for (const s of SECTION_SUFFIXES) if (f.endsWith(s) && f.length > s.length && !forms.has(f.slice(0, -s.length))) { forms.add(f.slice(0, -s.length)); changed = true }
+          if (!f.startsWith('dsh-') && !forms.has('dsh-' + f)) { forms.add('dsh-' + f); changed = true }
+        }
+      }
+      return [...forms].sort((a, b) => b.length - a.length)
+    }
     function Artwork({ pkg }) {
       const src = pkg.meta?.icon, broken = useState(null)[0], setBroken = useState(null)[1]
       return src && src !== broken
@@ -32,6 +51,11 @@ window.__ModuleLoader__.load({
         const pendingState = useState(null); const pendingPkg = pendingState[0]; const setPendingPkg = pendingState[1]
         const configState = useState(() => new Set()); const configured = configState[0]; const setConfigured = configState[1]
         const sectionState = useState(() => new Set()); const sectionIds = sectionState[0]; const setSectionIds = sectionState[1]
+        // Resolve a package to the real section id registered in Settings, or undefined.
+        const sectionOf = name => {
+          for (const candidate of sectionCandidates(name)) if (sectionIds.has(candidate)) return candidate
+          return undefined
+        }
         const sequence = useRef(0), lock = useRef(false), alive = useRef(false)
         const reading = useRef(null), refreshPending = useRef(false)
         async function read(keepSaveError) {
@@ -176,6 +200,8 @@ window.__ModuleLoader__.load({
           const status = disabled ? (p.error || p.availability === 'missing' ? tr('异常', 'Needs attention') : tr('已停用', 'Disabled')) : tr('已启用', 'Enabled')
           const toggleable = canToggle(p)
           const toggling = pendingPkg === p.name
+          const sid = sectionOf(p.name)
+          const hasConfig = (configured.has(p.name) || sid !== undefined) && !disabled
           return h('article', { key: p.name, className:'pt-card', draggable: !busy && !toggling, 'data-pkg': p.name, 'data-disabled': disabled ? 'yes' : undefined,
             onDragStart(e) { e.dataTransfer.setData(dragType, p.name); e.dataTransfer.effectAllowed = 'move' },
             onDragEnd() { setOver(undefined) } },
@@ -184,10 +210,10 @@ window.__ModuleLoader__.load({
               h('span', { className:'pt-copy' },
                 h('strong', null, p.title),
                 h('small', null, p.name)),
-              (configured.has(p.name) || sectionIds.has(p.name)) && !disabled ? h('button', { type:'button', className:'pt-config',
+              hasConfig ? h('button', { type:'button', className:'pt-config',
                 'aria-label': tr('配置', 'Configure') + ' · ' + p.title,
                 title: tr('配置', 'Configure'),
-                onClick(e) { e.stopPropagation(); sectionIds.has(p.name) ? openSection(p.name) : openConfig(p.name) } },
+                onClick(e) { e.stopPropagation(); sid !== undefined ? openSection(sid) : openConfig(p.name) } },
                 h('svg', { viewBox:'0 0 24 24', width:'14', height:'14', fill:'none', stroke:'currentColor', 'stroke-width':'2', 'stroke-linecap':'round', 'stroke-linejoin':'round', 'aria-hidden':true },
                   h('circle', { cx:'12', cy:'12', r:'3' }),
                   h('path', { d:'M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68 1.65 1.65 0 0 0 10 3.17V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.32 9c.14.36.43.64.79.79H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z' }))) : null),
