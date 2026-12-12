@@ -1,9 +1,9 @@
-# 插件分组管理
+# 插件管理
 
 给 DeepSeek Harness 的插件增加分组管理和统一配置入口。
 卡片式插件管理，按用途分组，支持按名称或包名搜索。快速启停插件；统一插件配置入口，一键直达。
 
-![插件分组管理界面：分组标签、搜索框和插件卡片](./asssets/plugin-tab-manager.png)
+![插件管理界面：分组标签、搜索框和插件卡片](./asssets/plugin-tab-manager.png)
 
 ## 功能
 
@@ -16,10 +16,10 @@
 
 ## 安装
 
-从 [GitHub 仓库](https://github.com/yekai1024/dsh-plugin-tabs) 安装到桌面版配置：
+从 [GitHub 仓库](https://github.com/yekai1024/dsh-plugin-organizer) 安装到桌面版配置：
 
 ```sh
-dsh plugin --profile desktop add github:yekai1024/dsh-plugin-tabs
+dsh plugin --profile desktop add github:yekai1024/dsh-plugin-organizer
 ```
 
 ## 使用

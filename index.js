@@ -4,17 +4,38 @@ import { randomUUID } from 'node:crypto'
 import { apply as applyStyles } from './styles.server.js'
 
 export const inject = ['connection', 'webServer', 'profileContext']
-const route = '/plugin-tabs/api/layout'
+const route = '/plugin-organizer/api/layout'
 const invalid = (code, status = 400) => Object.assign(new Error(code), { status })
 
 // Persistent data: group names and package membership only. No installer or loader writes.
-export function createLibrary(directory) {
+export function createLibrary(directory, legacyDirectory) {
   const file = path.join(directory, 'layout.json')
+  const legacyFile = legacyDirectory && path.join(legacyDirectory, 'layout.json')
   let tail = Promise.resolve()
+
+  async function readState() {
+    try {
+      return JSON.parse(await fs.readFile(file, 'utf8'))
+    } catch (err) {
+      if (err.code !== 'ENOENT') throw err
+    }
+    if (legacyFile) {
+      try {
+        const state = JSON.parse(await fs.readFile(legacyFile, 'utf8'))
+        if (Object.hasOwn(state.members, 'dsh-plugin-tabs')) {
+          state.members['dsh-plugin-organizer'] ??= state.members['dsh-plugin-tabs']
+          delete state.members['dsh-plugin-tabs']
+        }
+        return state
+      } catch (err) {
+        if (err.code !== 'ENOENT') throw err
+      }
+    }
+    return { groups: [], members: {} }
+  }
+
   async function run(op) {
-    let state
-    try { state = JSON.parse(await fs.readFile(file, 'utf8')) }
-    catch (err) { if (err.code !== 'ENOENT') throw err; state = { groups: [], members: {} } }
+    const state = await readState()
     const members = new Map(Object.entries(state.members)), groups = state.groups
     if (!op) return state
     if (!['create','rename','remove','move','reorder'].includes(op.type)) throw invalid('invalid')
@@ -52,7 +73,10 @@ export function createLibrary(directory) {
 }
 
 export function apply(ctx) {
-  const library = createLibrary(path.join(ctx.profileContext.dir, '.plugin-tabs'))
+  const library = createLibrary(
+    path.join(ctx.profileContext.dir, '.plugin-organizer'),
+    path.join(ctx.profileContext.dir, '.plugin-tabs'),
+  )
   ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: route, async handler(req, res) {
     const send = (status, body) => { res.writeHead(status, { 'Content-Type':'application/json', 'Cache-Control':'no-store' }); res.end(JSON.stringify(body)) }
     const rejected = ctx.connection.requestRejection(req)
@@ -68,6 +92,6 @@ export function apply(ctx) {
       if (!op || typeof op !== 'object') throw invalid('invalid')
       send(200, await library(op))
     } catch (err) { send(err.status || 500, { error: err.status ? err.message : 'storage' }) }
-  } }), 'plugin-tabs: profile library')
+  } }), 'plugin-organizer: profile library')
   applyStyles(ctx)
 }

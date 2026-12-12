@@ -1,10 +1,10 @@
 window.__ModuleLoader__.load({
-  id: 'dsh-plugin-tabs',
+  id: 'dsh-plugin-organizer',
   factory(require) {
     const { createElement: h, useState, useEffect, useRef } = require('react')
-    const dragType = 'application/x-dsh-plugin-tabs-package'
-    const api = () => new URL('plugin-tabs/api/layout', document.baseURI)
-    const cssUrl = () => new URL('plugin-tabs/styles.css', document.baseURI)
+    const dragType = 'application/x-dsh-plugin-organizer-package'
+    const api = () => new URL('plugin-organizer/api/layout', document.baseURI)
+    const cssUrl = () => new URL('plugin-organizer/styles.css', document.baseURI)
     async function layout(op) {
       const res = await fetch(api(), op ? { method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify(op) } : {cache:'no-store'})
       const result = await res.json()
@@ -295,11 +295,11 @@ window.__ModuleLoader__.load({
     return { inject:['slots','locale','remote','remote.pluginManager'], apply(ctx) {
       const tr = (zh, en) => ctx.locale.getSnapshot().active.toLowerCase().startsWith('zh') ? zh : en
       const view = { tab: '__all__', query: '' }
-      ctx.slots.inject('plugins.tab', () => ctx.slots.register({ name:'plugins.tab', id:'dsh-plugin-tabs', order: 101, label: () => tr('插件管理','Plugin Manager') }, makePage(ctx, view, tr)))
+      ctx.slots.inject('plugins.tab', () => ctx.slots.register({ name:'plugins.tab', id:'dsh-plugin-organizer', order: 101, label: () => tr('插件管理','Plugin Organizer') }, makePage(ctx, view, tr)))
       ctx.effect(() => {
         const link = document.createElement('link')
         link.rel = 'stylesheet'
-        link.dataset.plugin = 'dsh-plugin-tabs'
+        link.dataset.plugin = 'dsh-plugin-organizer'
         link.href = cssUrl().href
         document.head.appendChild(link)
       })

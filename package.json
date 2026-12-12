@@ -1,11 +1,11 @@
 {
-  "name": "dsh-plugin-tabs",
+  "name": "dsh-plugin-organizer",
   "version": "1.2.0",
   "type": "module",
   "description": "Card-based plugin management: group by tab, search by name or package, open plugin's config from a unified entry.",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/yekai1024/dsh-plugin-tabs.git"
+    "url": "git+https://github.com/yekai1024/dsh-plugin-organizer.git"
   },
   "exports": {
     ".": "./index.js",
